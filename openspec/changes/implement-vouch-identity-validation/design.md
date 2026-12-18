@@ -70,6 +70,7 @@ The existing identity flow uses an Axum extractor (`AuthenticatedUser`) that sim
 - `Authentication(_)` → 401 with `{"error": "invalid_identity_token"}`
 - `PartnerUnavailable(_)` → 502 with `{"error": "auth_service_unavailable"}`
 - `Validation(_)` from User::new → 401 (invalid username from Vouch response)
+- Other errors → 500 with `{"error": "internal_server_error"}`
 
 ### 5. Header Name as Internal Constant
 

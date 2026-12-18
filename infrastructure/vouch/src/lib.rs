@@ -81,11 +81,18 @@ impl VouchIdentityProvider {
     ///
     /// This function will not panic. It returns `Err` for any configuration issues.
     pub fn new() -> Result<Self, String> {
-        let endpoint = env::var("VOUCH_ENDPOINT")
+        Self::from_env_with(|key| env::var(key))
+    }
+
+    fn from_env_with<F>(mut get_var: F) -> Result<Self, String>
+    where
+        F: FnMut(&str) -> Result<String, std::env::VarError>,
+    {
+        let endpoint = get_var("VOUCH_ENDPOINT")
             .unwrap_or_else(|_| DEFAULT_VOUCH_ENDPOINT.to_string());
-        let cookie_name = env::var("VOUCH_COOKIE")
+        let cookie_name = get_var("VOUCH_COOKIE")
             .unwrap_or_else(|_| DEFAULT_VOUCH_COOKIE.to_string());
-        let domain = env::var("VOUCH_DOMAIN")
+        let domain = get_var("VOUCH_DOMAIN")
             .unwrap_or_else(|_| DEFAULT_VOUCH_DOMAIN.to_string());
 
         // Validate endpoint is a valid URL
@@ -158,11 +165,10 @@ impl IdentityProvider for VouchIdentityProvider {
         // Make the request to Vouch Proxy
         let response = match request.send().await {
             Ok(resp) => resp,
-            Err(e) => {
-                return Err(DomainError::PartnerUnavailable(format!(
-                    "Failed to connect to Vouch Proxy: {}",
-                    e
-                )));
+            Err(_) => {
+                return Err(DomainError::PartnerUnavailable(
+                    "auth_service_unavailable".to_string(),
+                ));
             }
         };
 
@@ -182,15 +188,15 @@ impl IdentityProvider for VouchIdentityProvider {
                         User::new(username)
                             .map_err(|e| DomainError::Validation(e.to_string()))
                     }
-                    None => Err(DomainError::Validation(
-                        "Vouch Proxy response missing X-Vouch-User header".to_string(),
+                    None => Err(DomainError::PartnerUnavailable(
+                        "Missing X-Vouch-User header in Vouch response".to_string(),
                     )),
                 }
             }
             reqwest::StatusCode::UNAUTHORIZED => {
                 // Token is invalid or expired
                 Err(DomainError::Authentication(
-                    "Invalid or expired identity token".to_string(),
+                    "invalid_identity_token".to_string(),
                 ))
             }
             _ => {
@@ -247,22 +253,26 @@ mod tests {
 
     #[test]
     fn new_with_defaults() {
-        let _provider = VouchIdentityProvider::new().unwrap();
-        assert_eq!(DEFAULT_VOUCH_ENDPOINT, "http://vouch-proxy:9090/validate");
-        assert_eq!(DEFAULT_VOUCH_COOKIE, "VouchCookie");
-        assert_eq!(DEFAULT_VOUCH_DOMAIN, "example.com");
+        let provider = VouchIdentityProvider::from_env_with(|_| {
+            Err(std::env::VarError::NotPresent)
+        })
+        .unwrap();
+
+        assert_eq!(provider.endpoint(), DEFAULT_VOUCH_ENDPOINT);
+        assert_eq!(provider.cookie_name(), DEFAULT_VOUCH_COOKIE);
+        assert_eq!(provider.domain(), DEFAULT_VOUCH_DOMAIN);
     }
 
     #[test]
     fn new_with_custom_values() {
-        let client = reqwest::Client::new();
-        let provider = VouchIdentityProvider::new_test(
-            "http://custom:8080/validate".to_string(),
-            "CustomCookie".to_string(),
-            "custom.example.com".to_string(),
-            client,
-        )
+        let provider = VouchIdentityProvider::from_env_with(|key| match key {
+            "VOUCH_ENDPOINT" => Ok("http://custom:8080/validate".to_string()),
+            "VOUCH_COOKIE" => Ok("CustomCookie".to_string()),
+            "VOUCH_DOMAIN" => Ok("custom.example.com".to_string()),
+            _ => Err(std::env::VarError::NotPresent),
+        })
         .unwrap();
+
         assert_eq!(provider.endpoint(), "http://custom:8080/validate");
         assert_eq!(provider.cookie_name(), "CustomCookie");
         assert_eq!(provider.domain(), "custom.example.com");
@@ -270,7 +280,14 @@ mod tests {
 
     #[test]
     fn new_with_invalid_endpoint() {
-        let result = url::Url::parse("not-a-valid-url");
+        let result = VouchIdentityProvider::from_env_with(|key| {
+            if key == "VOUCH_ENDPOINT" {
+                Ok("not-a-valid-url".to_string())
+            } else {
+                Err(std::env::VarError::NotPresent)
+            }
+        });
+
         assert!(result.is_err());
     }
 
@@ -335,8 +352,12 @@ mod tests {
 
         let result = run_async(provider.validate_token("test-token".to_string()));
 
-        assert!(result.is_err());
-        assert!(matches!(result.unwrap_err(), DomainError::Validation(_)));
+        let error = result.unwrap_err();
+        assert!(matches!(&error, DomainError::PartnerUnavailable(_)));
+        assert_eq!(
+            error.to_string(),
+            "Partner unavailable: Missing X-Vouch-User header in Vouch response"
+        );
     }
 
     #[test]

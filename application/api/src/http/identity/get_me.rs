@@ -21,6 +21,8 @@ use crate::http::identity::authenticate::AuthenticatedUser;
 ///
 /// - `200 OK`: Authentication succeeded, returns user information as JSON
 /// - `401 Unauthorized`: Authentication failed (handled by the `AuthenticatedUser` extractor)
+/// - `502 Bad Gateway`: The identity validation service is unavailable
+/// - `500 Internal Server Error`: An unexpected authentication error occurred
 ///
 /// # Example
 ///
@@ -51,9 +53,14 @@ mod tests {
     use axum::body::Body;
     use axum::http::{Request, StatusCode};
     use axum::Router;
-    use domain::errors::DomainResult;
+    use std::sync::Arc;
+
+    use crate::AppState;
+    use domain::errors::{DomainError, DomainResult};
     use domain::health::check_health::CheckHealthUseCase;
     use domain::health::system_health::SystemHealth;
+    use domain::identity::provider::ValidateIdentityUseCase;
+    use domain::identity::User;
     use http_body_util::BodyExt;
     use tower::ServiceExt;
 
@@ -74,8 +81,6 @@ mod tests {
     /// Returns a mock user for any valid token.
     struct MockIdentityProvider;
 
-    use domain::identity::User;
-
     #[async_trait]
     impl domain::identity::provider::IdentityProvider for MockIdentityProvider {
         async fn validate_token(&self, _token: String) -> DomainResult<User> {
@@ -84,19 +89,29 @@ mod tests {
         }
     }
 
+    struct ErrorIdentityProvider(DomainError);
+
+    #[async_trait]
+    impl domain::identity::provider::IdentityProvider for ErrorIdentityProvider {
+        async fn validate_token(&self, _token: String) -> DomainResult<User> {
+            Err(self.0.clone())
+        }
+    }
+
     /// Creates a test router with mock services.
     ///
     /// This is used to test HTTP handlers in isolation without requiring
     /// a real database connection or Vouch Proxy.
-    fn test_router() -> Router {
-        use std::sync::Arc;
-        use crate::AppState;
-        use domain::identity::provider::ValidateIdentityUseCase;
-        
+    fn test_router_with_identity_provider(
+        identity_provider: ValidateIdentityUseCase,
+    ) -> Router {
         let health_use_case = Arc::new(MockHealthUseCase);
-        let identity_provider: ValidateIdentityUseCase = Arc::new(MockIdentityProvider);
         let app_state = AppState::new(health_use_case, identity_provider);
         crate::http::router(app_state)
+    }
+
+    fn test_router() -> Router {
+        test_router_with_identity_provider(Arc::new(MockIdentityProvider))
     }
 
     /// Helper function to extract JSON body from a response.
@@ -105,6 +120,22 @@ mod tests {
     async fn body_json(body: Body) -> serde_json::Value {
         let bytes = body.collect().await.unwrap().to_bytes();
         serde_json::from_slice(&bytes).unwrap()
+    }
+
+    async fn get_me_response_with_error(error: DomainError) -> (StatusCode, serde_json::Value) {
+        let response = test_router_with_identity_provider(Arc::new(ErrorIdentityProvider(error)))
+            .oneshot(
+                Request::builder()
+                    .uri("/me")
+                    .header("X-Identity-Token", "test-token")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let status = response.status();
+        let json = body_json(response.into_body()).await;
+        (status, json)
     }
 
     #[tokio::test]
@@ -158,6 +189,39 @@ mod tests {
         assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
         let json = body_json(response.into_body()).await;
         assert_eq!(json["error"], "missing_identity_token");
+    }
+
+    #[tokio::test]
+    async fn get_me_with_invalid_token_returns_401() {
+        let (status, json) = get_me_response_with_error(DomainError::Authentication(
+            "invalid_identity_token".to_string(),
+        ))
+        .await;
+
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+        assert_eq!(json["error"], "invalid_identity_token");
+    }
+
+    #[tokio::test]
+    async fn get_me_with_unavailable_identity_provider_returns_502() {
+        let (status, json) = get_me_response_with_error(DomainError::PartnerUnavailable(
+            "auth_service_unavailable".to_string(),
+        ))
+        .await;
+
+        assert_eq!(status, StatusCode::BAD_GATEWAY);
+        assert_eq!(json["error"], "auth_service_unavailable");
+    }
+
+    #[tokio::test]
+    async fn get_me_with_internal_error_returns_500() {
+        let (status, json) = get_me_response_with_error(DomainError::Internal(
+            "internal_error".to_string(),
+        ))
+        .await;
+
+        assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
+        assert_eq!(json["error"], "internal_server_error");
     }
 
     #[tokio::test]

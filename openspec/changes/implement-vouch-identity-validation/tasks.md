@@ -10,7 +10,7 @@
 - [x] 2.1 Create `infrastructure/vouch/Cargo.toml` with dependencies: `domain`, `reqwest`, `async-trait`, `url`
 - [x] 2.2 Create `infrastructure/vouch/src/lib.rs` with `VouchIdentityProvider` struct
 - [x] 2.3 Implement `IdentityProvider` for `VouchIdentityProvider` in `infrastructure/vouch/src/lib.rs`
-- [x] 2.4 Add `VouchIdentityProvider::new()` constructor that reads `VOUCH_ENDPOINT` and `VOUCH_COOKIE` env vars
+- [x] 2.4 Add `VouchIdentityProvider::new()` constructor that reads `VOUCH_ENDPOINT`, `VOUCH_COOKIE`, and `VOUCH_DOMAIN` env vars
 - [x] 2.5 Implement token validation logic: call `/validate` endpoint, handle response, extract `X-Vouch-User` header
 - [x] 2.6 Map Vouch responses to domain errors (`Authentication`, `PartnerUnavailable`, `Validation`)
 
@@ -22,7 +22,7 @@
 ## 4. Application Layer - State and Router
 
 - [x] 4.1 Create `AppState` struct in `application/api/src/main.rs` with `health_use_case` and `identity_provider` fields
-- [x] 4.2 Implement `Has<Arc<dyn IdentityProvider + Send + Sync>>` for `AppState`
+- [x] 4.2 Use `AppState` directly as the Axum router state
 - [x] 4.3 Update `application/api/src/main.rs` to create `VouchIdentityProvider` and `AppState`
 - [x] 4.4 Update `application/api/src/http/mod.rs` router to accept `AppState` instead of just `health_use_case`
 - [x] 4.5 Add `application/api/src/http/identity/constants.rs` or add `X_IDENTITY_TOKEN` constant to existing module
@@ -32,7 +32,7 @@
 - [x] 5.1 Replace `application/api/src/http/identity/authenticate.rs` with new extractor implementation
 - [x] 5.2 New `AuthenticatedUser` extractor extracts `X-Identity-Token` header
 - [x] 5.3 New extractor calls `IdentityProvider::validate_token()` via state
-- [x] 5.4 Map domain errors to HTTP responses (401 for `Authentication`/`Validation`, 502 for `PartnerUnavailable`)
+- [x] 5.4 Map domain errors to HTTP responses (401 for `Authentication`/`Validation`, 502 for `PartnerUnavailable`, 500 for unexpected errors)
 - [x] 5.5 Return `401` with `{"error": "missing_identity_token"}` when header is missing
 
 ## 6. Application Layer - Handler Updates
@@ -42,7 +42,7 @@
 
 ## 7. Cargo Dependencies
 
-- [x] 7.1 Add `reqwest` and `url` dependencies to `application/api/Cargo.toml`
+- [x] 7.1 Add `reqwest` and `url` dependencies to `infrastructure/vouch/Cargo.toml`
 
 ## 8. Verification
 
