@@ -10,7 +10,7 @@
 - [x] 2.1 Create `infrastructure/vouch/Cargo.toml` with dependencies: `domain`, `reqwest`, `async-trait`, `url`
 - [x] 2.2 Create `infrastructure/vouch/src/lib.rs` with `VouchIdentityProvider` struct
 - [x] 2.3 Implement `IdentityProvider` for `VouchIdentityProvider` in `infrastructure/vouch/src/lib.rs`
-- [x] 2.4 Add `VouchIdentityProvider::new()` constructor that reads `VOUCH_VALIDATE_URL` and `VOUCH_COOKIE` env vars
+- [x] 2.4 Add `VouchIdentityProvider::new()` constructor that reads `VOUCH_ENDPOINT` and `VOUCH_COOKIE` env vars
 - [x] 2.5 Implement token validation logic: call `/validate` endpoint, handle response, extract `X-Vouch-User` header
 - [x] 2.6 Map Vouch responses to domain errors (`Authentication`, `PartnerUnavailable`, `Validation`)
 

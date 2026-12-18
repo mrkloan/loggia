@@ -33,12 +33,12 @@ The system SHALL provide a `VouchIdentityProvider` in the infrastructure layer t
 ### Requirement: VouchIdentityProvider is configurable via environment variables
 The system SHALL allow configuration of `VouchIdentityProvider` through environment variables for the Vouch Proxy endpoint, cookie name, and domain.
 
-#### Scenario: Default VOUCH_VALIDATE_URL is used
-- **WHEN** `VOUCH_VALIDATE_URL` environment variable is not set
+#### Scenario: Default VOUCH_ENDPOINT is used
+- **WHEN** `VOUCH_ENDPOINT` environment variable is not set
 - **THEN** the system defaults to `http://vouch-proxy:9090/validate`
 
-#### Scenario: Custom VOUCH_VALIDATE_URL is used
-- **WHEN** `VOUCH_VALIDATE_URL` environment variable is set to a custom URL
+#### Scenario: Custom VOUCH_ENDPOINT is used
+- **WHEN** `VOUCH_ENDPOINT` environment variable is set to a custom URL
 - **THEN** the system uses that URL for validation requests
 
 #### Scenario: Default VOUCH_COOKIE is used

@@ -54,7 +54,7 @@ The existing identity flow uses an Axum extractor (`AuthenticatedUser`) that sim
 - Mapping Vouch responses to domain errors
 
 **Configuration**: Three environment variables:
-- `VOUCH_VALIDATE_URL`: Full URL (default: `http://vouch-proxy:9090/validate`)
+- `VOUCH_ENDPOINT`: Full URL (default: `http://vouch-proxy:9090/validate`)
 - `VOUCH_COOKIE`: Cookie name (default: `VouchCookie`)
 - `VOUCH_DOMAIN`: Domain for Host header (default: `example.com`)
 
@@ -98,7 +98,7 @@ The existing identity flow uses an Axum extractor (`AuthenticatedUser`) that sim
 
 **Rationale**: This simplifies configuration and makes the domain explicitly configurable. Vouch Proxy requires the Host header to match one of its configured domains, which may differ from the URL's host (e.g., when using a load balancer or proxy).
 
-**Previous approach**: The `get_host()` method attempted to extract host and port from `VOUCH_VALIDATE_URL`, but this was complex and error-prone. Using a dedicated `VOUCH_DOMAIN` variable is clearer and more flexible.
+**Previous approach**: The `get_host()` method attempted to extract host and port from `VOUCH_ENDPOINT`, but this was complex and error-prone. Using a dedicated `VOUCH_DOMAIN` variable is clearer and more flexible.
 
 ### 8. Async Trait for IdentityProvider
 
