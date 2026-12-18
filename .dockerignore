@@ -8,7 +8,6 @@ target/
 # Avoid copying local editor and agent settings
 .vscode/
 .idea/
-.agent/
 
 # Avoid copying local SQLite databases and their temporary files
 *.db
